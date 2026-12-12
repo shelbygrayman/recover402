@@ -6,6 +6,16 @@ Java 21 library, CLI and loopback HTTP sidecar for durable payment-attempt track
 
 **Status: experimental prototype.** The benchmark uses local RPC fixtures and real process kills. No live x402 settlement has been exercised. This is an application recovery building block, not a payment SDK, facilitator, or guarantee against double charging.
 
+## Replay x402 failover
+
+Can a backup take over after verification times out? What if the timeout comes during settlement? Run three synthetic purchases locally with Python 3.10+.
+
+```sh
+python3 scripts/check_failover.py --demo
+```
+
+The demo intentionally exits 1. It flags line 6, where the router tries a second facilitator after an unresolved settlement. The other two purchases show a verification fallback and recovery with a known transaction. [Trace format, CI exit codes and benchmark](FAILOVER.md).
+
 ## Replay the Base retry study
 
 Did a retry produce a second settlement for the same purchase? Run a read-only replay of PaidFor's published Base USDC experiment. Python 3.10+ is sufficient. The download below fetches a pinned public export. The replay itself runs offline.
