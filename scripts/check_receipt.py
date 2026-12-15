@@ -183,6 +183,12 @@ def solana(expected, capture):
             "wrong_transfer")
     accounts = message["accountKeys"]
     require(isinstance(accounts, list) and len(accounts) <= 256, "invalid_accounts")
+    signers = len(tx["signatures"])
+    require(1 <= signers <= len(accounts) and accounts[0]["writable"] is True
+            and all(a["signer"] is (i < signers) and type(a["writable"]) is bool
+                    for i, a in enumerate(accounts)), "invalid_account_flags")
+    for item in tx["signatures"][1:]:
+        base58(item, 64)
     keys = [base58(a["pubkey"]) for a in accounts]
     require(len(set(keys)) == len(keys) and {mint, payer, TOKEN, source, dest} <= set(keys)
             and accounts[keys.index(payer)]["signer"] is True and
