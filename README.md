@@ -66,7 +66,7 @@ The baseline treats an EVM success status or a null Solana execution error as a 
 
 The other 41 cases comprise 39 unresolved results and two finalized execution failures. A separate seeded sweep checks 1,000 exact amounts and 1,000 mismatches of one unit. These fixtures describe supported behaviour. They cannot estimate error rates in live traffic.
 
-On Python 3.12.16 the median was 247.240 ms for 4,300 in memory parses and checks. Seven runs after one warmup took 252.292, 242.141, 247.240, 243.970, 248.029, 245.212 and 263.027 ms. Input generation, file reads and process startup are excluded.
+On Python 3.12.16 the median was 219.085 ms for 4,300 in memory parses and checks. Seven runs after one warmup took 217.942, 225.278, 227.588, 216.830, 227.467, 218.834 and 219.085 ms. Input generation, file reads and process startup are excluded.
 
 ## Replay the Base retry study
 
