@@ -6,6 +6,68 @@ Java 21 library, CLI and loopback HTTP sidecar for durable payment-attempt track
 
 **Status: experimental prototype.** The benchmark uses local RPC fixtures and real process kills. No live x402 settlement has been exercised. This is an application recovery building block, not a payment SDK, facilitator, or guarantee against double charging.
 
+## Check a saved receipt
+
+A successful transaction can still send the wrong amount to the wrong person. If you saved the RPC results, you can check them against the original terms offline with Python 3.10 or newer.
+
+```sh
+python3 scripts/test_receipt.py --example evm > evm.json
+python3 scripts/check_receipt.py evm.json
+python3 scripts/test_receipt.py --example solana | python3 scripts/check_receipt.py -
+```
+
+Both examples are synthetic. To reproduce a mismatch, change only `expected.amount` in evm.json from `"9007199254740993"` to `"9007199254740992"`. The transaction still succeeded. The checker reports `UNRESOLVED` with reason `wrong_amount`.
+
+### Use your own evidence
+
+Start with the example for your chain. Replace **all** example values. Copy each RPC response's `result` into the indicated capture field. Keep the original request context alongside the capture. A missing result, provider error or conflicting snapshot leaves the attempt unresolved.
+
+Use the saved order and bound transaction for `expected`. Copying these values from the receipt defeats the comparison. Supply `network`, `transaction`, `asset`, `payer`, `payTo` and `amount`. Amounts are positive integer strings in the smallest token units. Keep private keys, credentials and payment authorizations out of the file.
+
+| Chain | Field in capture | Source |
+| --- | --- | --- |
+| evm | chainId | `eth_chainId` in hex |
+| evm | receipt | `eth_getTransactionReceipt` for the bound hash |
+| evm | canonical | `eth_getBlockByNumber` at the receipt height, with transactions omitted from the bundle |
+| evm | finalized | `eth_getBlockByNumber` with tag `finalized`. Only number and hash are needed for either block. |
+| solana | genesisHash | `getGenesisHash` for the cluster |
+| solana | transaction | `getTransaction` with `jsonParsed` encoding and finalized commitment |
+| solana | statusSignature | The single signature in the saved status request |
+| solana | statuses | `getSignatureStatuses` for that signature, including context and value. Use transaction history for older signatures. |
+
+For EVM, use a network such as `eip155:8453` and the ERC20 contract as asset. The receipt block must match the canonical snapshot and be at or below the finalized height. The checker requires one Transfer event from that contract with the exact payer, recipient and amount. Trust the token contract and provider. A log alone cannot prove compliant contract behaviour.
+
+For Solana, the local network label is `solana:` followed by the **full genesis hash**. Use the mint as asset and the owners as payer and payTo. The checker accepts one direct classic SPL Token `transferChecked` instruction, two existing token accounts and no inner instructions. It checks the first signature, slot, finalized status, execution errors, authority, owners and both raw balance changes. Swaps, delegated payments, Token 2022, account creation and extra instructions are outside this first version.
+
+### Read the result
+
+| Settlement | Exit | Meaning |
+| --- | ---: | --- |
+| TRANSFER_FINALIZED | 0 | The captured evidence matches the expected transfer. |
+| TRANSACTION_REVERTED | 1 | The EVM receipt reports a finalized revert. |
+| TRANSACTION_FAILED | 1 | The Solana metadata and finalized status report the same execution error. |
+| UNRESOLVED | 1 | Evidence is missing, ambiguous, unsupported or inconsistent. |
+
+Unreadable files, invalid JSON, duplicate keys, unknown chain selectors and inputs above 4 MiB exit 2. Reports omit the supplied identifiers. Delivery stays UNKNOWN and automaticPaymentAllowed stays false. The checker never writes to the journal, signs transactions or contacts a network. It trusts the provenance of the snapshots and cannot verify signatures, prove block ancestry, rule out reused evidence across orders or decide whether a customer received a resource.
+
+### Reproduce the receipt benchmark
+
+```sh
+python3 scripts/test_receipt.py
+python3 scripts/test_receipt.py --benchmark
+```
+
+The baseline treats an EVM success status or a null Solana execution error as a match. The synthetic set deliberately includes misleading successes.
+
+| Sample | Cases | Exact matches | False matches using status alone | False matches using the checker |
+| --- | ---: | ---: | ---: | ---: |
+| EVM | 20 | 1 | 15 | 0 |
+| Solana | 23 | 1 | 19 | 0 |
+
+The other 41 cases comprise 39 unresolved results and two finalized execution failures. A separate seeded sweep checks 1,000 exact amounts and 1,000 mismatches of one unit. These fixtures describe supported behaviour. They cannot estimate error rates in live traffic.
+
+On Python 3.12.16 the median was 247.240 ms for 4,300 in memory parses and checks. Seven runs after one warmup took 252.292, 242.141, 247.240, 243.970, 248.029, 245.212 and 263.027 ms. Input generation, file reads and process startup are excluded.
+
 ## Replay the Base retry study
 
 Did a retry produce a second settlement for the same purchase? Run a read-only replay of PaidFor's published Base USDC experiment. Python 3.10+ is sufficient. The download below fetches a pinned public export. The replay itself runs offline.
