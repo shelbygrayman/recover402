@@ -146,6 +146,18 @@ class Tests(unittest.TestCase):
                 self.assertEqual(finding["delivery"], "UNKNOWN")
                 self.assertNotIn(bundle["expected"]["transaction"], str(finding))
 
+    def test_solana_account_flags(self):
+        for index in range(5):
+            for field in ("signer", "writable"):
+                for bad in (None, {}, [], 1, "false"):
+                    data = solana()
+                    tx = data["capture"]["transaction"]["transaction"]
+                    tx["message"]["accountKeys"][index][field] = bad
+                    self.assertEqual(checker.inspect(data)["settlement"], UNKNOWN)
+        data = solana()
+        data["capture"]["transaction"]["transaction"]["message"]["accountKeys"][1]["signer"] = True
+        self.assertEqual(checker.inspect(data)["settlement"], UNKNOWN)
+
     def test_amount_sweep(self):
         rng = random.Random(402)
         for make, bits in ((evm, 256), (solana, 64)):
